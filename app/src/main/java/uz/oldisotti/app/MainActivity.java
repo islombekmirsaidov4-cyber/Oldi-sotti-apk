@@ -4,9 +4,9 @@ package uz.oldisotti.app;
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.graphics.Color;
 import android.view.View;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ImageView.ScaleType;
@@ -20,8 +20,15 @@ public class MainActivity extends Activity {
     private WebView webView;
     private FrameLayout root;
     private View splash;
+
     private boolean splashHidden = false;
+    private boolean pageLoaded = false;
+
     private final Handler handler = new Handler();
+    private long startTime;
+
+    private static final long MIN_SPLASH_TIME = 3000;
+    private static final long MAX_SPLASH_TIME = 20000;
 
     private final Runnable timeout = new Runnable() {
         @Override
@@ -34,6 +41,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        startTime = SystemClock.elapsedRealtime();
+
         getWindow().setStatusBarColor(Color.rgb(7, 23, 47));
         getWindow().setNavigationBarColor(Color.rgb(7, 23, 47));
 
@@ -44,13 +53,16 @@ public class MainActivity extends Activity {
         createSplash();
         createWebView();
 
-        handler.postDelayed(timeout, 8000);
+        handler.postDelayed(timeout, MAX_SPLASH_TIME);
     }
 
     private void createSplash() {
         ImageView image = new ImageView(this);
+
         image.setImageResource(R.drawable.splash_screen);
-        image.setScaleType(ScaleType.CENTER_CROP);
+
+        // Rasm to'liq ko'rinadi, chetlari kesilmaydi.
+        image.setScaleType(ScaleType.FIT_CENTER);
         image.setBackgroundColor(Color.rgb(7, 23, 47));
 
         splash = image;
@@ -60,11 +72,7 @@ public class MainActivity extends Activity {
 
         root.addView(splash, params);
 
-        splash.setAlpha(0f);
-        splash.animate()
-                .alpha(1f)
-                .setDuration(500)
-                .start();
+        splash.setAlpha(1f);
     }
 
     private void createWebView() {
@@ -77,7 +85,8 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
-                hideSplash();
+                pageLoaded = true;
+                scheduleHideSplash();
             }
         });
 
@@ -92,21 +101,43 @@ public class MainActivity extends Activity {
         webView.loadUrl("http://127.0.0.1:8002");
     }
 
+    private void scheduleHideSplash() {
+        if (!pageLoaded || splashHidden) return;
+
+        long elapsed =
+                SystemClock.elapsedRealtime() - startTime;
+
+        long remaining = MIN_SPLASH_TIME - elapsed;
+
+        if (remaining <= 0) {
+            hideSplash();
+        } else {
+            handler.removeCallbacks(timeout);
+            handler.postDelayed(timeout, remaining);
+        }
+    }
+
     private void hideSplash() {
         if (splashHidden) return;
 
         splashHidden = true;
         handler.removeCallbacks(timeout);
 
-        webView.setVisibility(View.VISIBLE);
+        if (webView != null) {
+            webView.setVisibility(View.VISIBLE);
+        }
 
         if (splash != null) {
             View oldSplash = splash;
 
             oldSplash.animate()
                     .alpha(0f)
-                    .setDuration(450)
-                    .withEndAction(() -> root.removeView(oldSplash))
+                    .setDuration(600)
+                    .withEndAction(() -> {
+                        if (root != null) {
+                            root.removeView(oldSplash);
+                        }
+                    })
                     .start();
         }
     }
@@ -131,3 +162,4 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+;
