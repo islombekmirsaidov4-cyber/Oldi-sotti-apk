@@ -5,6 +5,7 @@ name: Build OLDI-SOTTI APK
   push:
     branches:
       - main
+      - 'apk/**'
 
 jobs:
   build:
